@@ -11,13 +11,15 @@ Nilai default semua pengaturan adalah `false` (validasi normal).
 | `IMPORT_DOSEN_DATA_CENTER_FORCE` | Data Center dosen |
 | `IMPORT_DOSEN_STATUS_PENDIDIKAN_FORCE` | Status Pendidikan dosen |
 | `IMPORT_PKM_FORCE` | Community Development (Rasio, Keterlibatan, mitra UMKM), serta template PKM lama List/CE |
+| `IMPORT_CHARACTER_BUILDING_FORCE` | Character Building: TLE per dosen (Pengajaran) dan pengembangan diri per dosen |
 
 Gunakan `true` untuk mengaktifkan force pada fitur yang dipilih. Flag fitur lain
 tetap terpisah. Flag hanya dibaca dari konfigurasi server, bukan parameter upload.
 
 Kolom wajib tetap harus dipetakan ke indeks kolom yang valid. Satu kolom file
 boleh dipetakan ke lebih dari satu kolom tujuan pada semua upload XLSX/XLSB
-(FM, MHS, Hibah, Data Center, Status Pendidikan, Rasio/Keterlibatan, mitra UMKM);
+(FM, MHS, Hibah, Data Center, Status Pendidikan, Rasio/Keterlibatan, mitra UMKM,
+Character Building);
 nilainya disalin ke setiap kolom tujuan tersebut.
 
 Semua upload dengan pemetaan kolom menyediakan pilihan sheet pada pratinjau.
@@ -194,3 +196,54 @@ pencarian nama, area, dan tahun bergabung. Bagian chart sebaran area dan label
 Kab. Malang, Kota Malang, serta Lainnya dapat dipilih untuk membuka daftar mitra
 pada kelompok area tersebut. Lainnya mencakup semua area di luar Kab. Malang dan
 Kota Malang, dengan nama area aslinya tetap terlihat di rincian.
+
+## Import Character Building (Pengajaran dan Pengembangan Diri)
+
+Tab **Pengajaran** dan **Pengembangan Diri** pada Modules/CharacterBuilding memiliki formulir
+upload yang mengikuti alur import mitra UMKM: pilih periode dan file `.xlsx`/`.xlsb`
+(maksimal 20 MB), periksa sheet dan baris header hasil deteksi (baris judul di atasnya
+dilewati), petakan kolom, konfirmasikan, lalu impor. Konfigurasi kolomnya adalah
+`cb_teaching` dan `cb_selfdev` pada `ColumnMapperService`; label mengikuti header laporan
+sehingga file standar terpetakan otomatis.
+
+| Tab | Periode | Kolom wajib | Kolom opsional |
+| --- | --- | --- | --- |
+| Pengajaran (laporan Indeks TLE per dosen) | Tahun akademik + semester | Kode Dosen, Nama Dosen, Score TLE | Periode, STRM, Gugus dosen, Average total TLE, CM, Jumlah mahasiswa, Jumlah responden, Tipe Dosen_Detail, Tipe Dosen, Tipe Faculty, Tipe Faculty_Detail |
+| Pengembangan Diri (rekap pelatihan per dosen) | Tahun + kuartal | Kode Dosen, Nama Dosen, Score | No, Faculty/School, Jurusan Program, Tipe Dosen, Homebase, Status, Kehadiran Pelatihan Wajib, Total Pelatihan Wajib, % Lulus Pelatihan Wajib, Total Internal BINUS, Total EXT & Pribadi (Non BINUS), Total Training, Develop? |
+
+Migration modul `2026_12_07_000000_create_character_building_uploads_tables.php` membuat
+`character_building_teaching_imports` (unik per `year_start` + `semester`) dengan
+`character_building_teaching_lecturers`, serta `character_building_selfdev_imports` (unik
+per `year` + `quarter`) dengan `character_building_selfdev_lecturers`. Kolom tabel dosen
+memakai nama header laporan dalam snake_case (`score_tle`, `average_total_tle`,
+`jumlah_responden`, `persen_lulus_pelatihan_wajib`, `total_eksternal_pribadi`, dan
+seterusnya), ditambah `source_row`. Semua baris file disimpan; realisasi CBDC yang
+dibandingkan dengan target adalah rata-rata `average_total_tle` (Pengajaran) dan rata-rata
+`score` (Pengembangan Diri) dosen CBDC (lihat `docs/character-building.md`).
+
+Aturan baris: baris yang semua kolom terpetakannya kosong diabaikan. Kolom wajib tidak
+boleh kosong atau `NA`. Kode Dosen tidak boleh muncul dua kali dalam satu file (tanpa
+membedakan huruf besar/kecil). Angka opsional bernilai `NA`, `N/A`, `-`, atau kosong
+disimpan sebagai kosong; angka lain yang tidak valid ditolak (dengan force: dikosongkan
+dan dilaporkan). Jumlah (mahasiswa, responden, pelatihan, training) harus bilangan bulat.
+% Lulus disimpan dalam persen 0–100: `100%` menjadi 100, dan angka tanpa tanda persen
+yang ≤ 1 dianggap pecahan (1 menjadi 100, 0,5 menjadi 50). Kolom Periode TLE yang berisi
+tahun selain tahun awal tahun akademik terpilih hanya menghasilkan peringatan. Force
+import mengikuti `IMPORT_CHARACTER_BUILDING_FORCE`.
+
+Unggah ulang mengganti seluruh baris pada periode yang sama dalam satu transaksi;
+periode lain tetap tersimpan. Riwayat upload per periode dapat dihapus beserta barisnya.
+
+Kontrak internal formulir (autentikasi sesi `auth`):
+
+- `POST /backoffice/characterbuilding/uploads/preview`: multipart `kind`
+  (`pengajaran` atau `pengembangan_diri`), `workbook`, opsional `sheet` dan `header_row`.
+  Respons sama dengan pratinjau mitra UMKM ditambah `kind`.
+- `POST /backoffice/characterbuilding/uploads`: multipart `kind`, `workbook`, `sheet`,
+  `header_row`, `column_mapping` (objek JSON), dan periode: `academic_year` (mis.
+  `2025/2026`) + `semester` (`Ganjil`/`Genap`) untuk Pengajaran, atau `year` + `quarter`
+  untuk Pengembangan Diri. Respons `success`, `summary` (`import_id`, `period_label`,
+  `selected`, `cbdc`, `replaced`, `force_import`, `skipped_rows`, `warnings`), `period`,
+  `message`, `warnings`, `history_html`.
+- `DELETE /backoffice/characterbuilding/uploads/{kind}/{id}`: respons `success`, `message`,
+  `period`, `history_html`.

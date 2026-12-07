@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { comdevRows, initializeCbdc, statusLabel } from '../../public/js/cbdc-dashboard.js';
+import { comdevRows, initializeCbdc, lecturerRows, selfDevelopmentColumns, statusLabel, teachingColumns } from '../../public/js/cbdc-dashboard.js';
 import * as shared from '../../public/js/publication-performance.js';
 
 const source = {
@@ -25,6 +25,21 @@ const source = {
             { code: 'D2', name: 'Budi', activities: 2, score: 6, status: '' },
         ],
     },
+    teaching: {
+        semester: '2025/2026 Genap',
+        lecturers: [
+            { code: 'D1', name: 'Ani', type: 'Faculty Member', faculty: 'Functional Faculty', score: 5, average: 5.38, cm: 5.4, students: 270, respondents: 150 },
+            { code: 'D2', name: 'Budi <b>', type: 'Struktural', faculty: null, score: 4, average: 4.96, cm: null, students: 120, respondents: 82 },
+            { code: 'D3', name: 'Citra', type: null, faculty: null, score: 5, average: null, cm: null, students: null, respondents: null },
+        ],
+    },
+    selfDevelopment: {
+        label: '2026 Q3',
+        lecturers: [
+            { code: 'D1', name: 'Ani', type: 'FM', status: 'AKTIF', mandatory: 'NA', passRate: null, internal: 6, external: 3, total: 9, score: 6, develop: 'Had been' },
+            { code: 'D2', name: 'Budi', type: 'FMSTR', status: 'AKTIF', mandatory: '1 / 1', passRate: 100, internal: 1, external: 0, total: 1, score: 4, develop: null },
+        ],
+    },
 };
 
 // A small DOM stand-in: elements by id, the two open buttons and the dialogs.
@@ -40,7 +55,7 @@ function harness() {
         if (!elements.has(id)) elements.set(id, node(id));
         return elements.get(id);
     };
-    for (const id of ['cbdcPublicationDetail', 'cbdcComdevDetail']) {
+    for (const id of ['cbdcPublicationDetail', 'cbdcComdevDetail', 'cbdcTeachingDetail', 'cbdcSelfDevelopmentDetail']) {
         Object.assign(element(id), {
             open: false,
             showModal() { if (this.open) throw new Error('InvalidStateError'); this.open = true; },
@@ -48,7 +63,7 @@ function harness() {
             getBoundingClientRect: () => ({ left: 0, right: 100, top: 0, bottom: 100 }),
         });
     }
-    const buttons = ['publikasi', 'comdev'].map(key => Object.assign(node(), { dataset: { cbdcOpen: key } }));
+    const buttons = ['publikasi', 'comdev', 'pengajaran', 'pengembangan_diri'].map(key => Object.assign(node(), { dataset: { cbdcOpen: key } }));
     const bodyClasses = new Set();
     const document = {
         activeElement: null,
@@ -159,4 +174,41 @@ test('Community Development opens the lecturer list of the Dashboard ComDev with
     h.buttons[1].fire('click');
     assert.equal(h.element('cbdcComdevSearch').value, '', 'reopening clears the search');
     assert.equal(h.element('cbdcComdevMeta').textContent, '3 dari 3 dosen ditampilkan');
+});
+
+test('Pengajaran and Pengembangan Diri list the lowest realization first and search every column', () => {
+    assert.deepEqual(lecturerRows(source.teaching.lecturers, teachingColumns, 'average').map(row => row.code), ['D2', 'D1', 'D3']);
+    assert.deepEqual(lecturerRows(source.teaching.lecturers, teachingColumns, 'average', ' struktural ').map(row => row.code), ['D2']);
+    assert.deepEqual(lecturerRows(source.teaching.lecturers, teachingColumns, 'average', 'd3').map(row => row.code), ['D3']);
+    assert.deepEqual(lecturerRows(source.selfDevelopment.lecturers, selfDevelopmentColumns, 'score').map(row => row.code), ['D2', 'D1']);
+
+    const h = harness();
+    h.buttons[2].focus();
+    h.buttons[2].fire('click');
+    assert.equal(h.element('cbdcTeachingDetail').open, true);
+    assert.equal(h.document.activeElement, h.element('cbdcTeachingSearch'));
+    const table = h.element('cbdcTeachingTable').innerHTML;
+    assert.match(table, /<th scope="col">Nama dosen<\/th><th scope="col">Tipe dosen<\/th><th scope="col">Tipe faculty<\/th><th scope="col" class="pd-numeric">Score TLE<\/th><th scope="col" class="pd-numeric">Average total TLE<\/th>/);
+    assert.match(table, /<td class="cd-name-cell">Budi &lt;b&gt;<small class="cd-lecturer-code">D2<\/small><\/td><td>Struktural<\/td><td>—<\/td><td class="pd-numeric">4<\/td><td class="pd-numeric">4,96<\/td><td class="pd-numeric">—<\/td><td class="pd-numeric">120<\/td>/);
+    assert.equal(h.element('cbdcTeachingMeta').textContent, '3 dari 3 dosen ditampilkan');
+    h.element('cbdcTeachingSearch').value = 'zzz';
+    h.element('cbdcTeachingSearch').fire('input');
+    assert.match(h.element('cbdcTeachingTable').innerHTML, /<td colspan="8" class="cd-no-results">Tidak ada data yang sesuai dengan pencarian/);
+    assert.equal(h.element('cbdcTeachingMeta').textContent, '0 dari 3 dosen ditampilkan');
+    h.element('cbdcTeachingClose').fire('click');
+    assert.equal(h.element('cbdcTeachingDetail').open, false);
+    assert.equal(h.document.activeElement, h.buttons[2]);
+    h.buttons[2].fire('click');
+    assert.equal(h.element('cbdcTeachingSearch').value, '', 'reopening clears the search');
+
+    h.buttons[3].fire('click');
+    assert.equal(h.element('cbdcSelfDevelopmentDetail').open, true);
+    const rows = cells(h.element('cbdcSelfDevelopmentTable').innerHTML);
+    // NA without mandatory training; the pass rate in percent.
+    assert.deepEqual(rows, [
+        ['BudiD2', 'FMSTR', 'AKTIF', '1 / 1', '100%', '1', '0', '1', '4', '—'],
+        ['AniD1', 'FM', 'AKTIF', 'NA', 'NA', '6', '3', '9', '6', 'Had been'],
+    ]);
+    assert.equal(h.element('cbdcSelfDevelopmentMeta').textContent, '2 dari 2 dosen ditampilkan');
+    assert.equal(h.element('cbdcComdevDetail').open, false, 'each list opens its own dialog');
 });

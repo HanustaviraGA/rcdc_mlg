@@ -66,6 +66,11 @@ function harness({ confirm = true } = {}) {
         registry.set(`[data-cb-panel="${tab}"]`, new Element());
         registry.set(`[data-cb-panel-error="${tab}"]`, new Element('DIV', { hidden: true }));
     }
+    // Pengajaran filters by semester.
+    registry.set('[data-cb-filter="pengajaran"]', new Element('FORM', { dataset: { cbFilter: 'pengajaran' },
+        elements: { academic_year: select(['2026/2027', '2025/2026'], '2025/2026'), semester: select(['Ganjil', 'Genap'], 'Ganjil') } }));
+    registry.set('[data-cb-panel="pengajaran"]', new Element());
+    registry.set('[data-cb-panel-error="pengajaran"]', new Element('DIV', { hidden: true }));
     const requests = [];
     const confirmations = [];
     class FormData {
@@ -138,7 +143,8 @@ test('editing fills the form, adds an older academic year and updates by id', as
     assert.equal(form.dataset.editId, undefined);
     assert.equal(submit.textContent, 'Simpan target');
     assert.equal(cancel.hidden, true);
-    assert.equal(h.requests.length, 1, 'Pengajaran has no progress panel to refresh');
+    // The Pengajaran tab shows the score ranges of its academic year.
+    assert.deepEqual(h.requests[1].fields, { _token: 'token', tab: 'pengajaran', academic_year: '2025/2026', semester: 'Ganjil' });
 });
 
 test('a rejected target shows the validation message and keeps the form usable', async () => {
@@ -194,4 +200,32 @@ test('a quarter filter loads its panel and ignores an older response', async () 
     assert.equal(h.el('[data-cb-panel-error="comdev"]').hidden, false);
     assert.equal(h.el('[data-cb-panel-error="comdev"]').textContent, 'Server error');
     assert.equal(h.el('[data-cb-panel="comdev"]').innerHTML, 'Q2');
+});
+
+test('a semester filter loads the Pengajaran panel, and an upload shows its own semester', async () => {
+    const h = harness();
+    const filter = h.el('[data-cb-filter="pengajaran"]');
+    filter.elements.semester.value = 'Genap';
+    void filter.fire('change');
+    await h.flush();
+    assert.deepEqual(h.requests[0].fields, { _token: 'token', tab: 'pengajaran', academic_year: '2025/2026', semester: 'Genap' });
+    h.requests[0].respond({ html: 'Genap' });
+    await h.flush();
+    assert.equal(h.el('[data-cb-panel="pengajaran"]').innerHTML, 'Genap');
+
+    // The upload script reports an upload of an older semester: the filter switches to it.
+    await h.root.fire('cb:data-changed', { detail: { tab: 'pengajaran', period: { academic_year: '2023/2024', semester: 'Ganjil' } } });
+    await h.flush();
+    assert.ok(filter.elements.academic_year.options.some(option => option.value === '2023/2024'));
+    assert.deepEqual(h.requests[1].fields, { _token: 'token', tab: 'pengajaran', academic_year: '2023/2024', semester: 'Ganjil' });
+    h.requests[1].respond({ html: 'Ganjil 2023' });
+    await h.flush();
+    assert.equal(h.el('[data-cb-panel="pengajaran"]').innerHTML, 'Ganjil 2023');
+
+    // A deletion reloads the semester shown; an unknown tab is ignored.
+    await h.root.fire('cb:data-changed', { detail: { tab: 'pengajaran', period: null } });
+    await h.root.fire('cb:data-changed', { detail: { tab: 'lainnya', period: null } });
+    await h.flush();
+    assert.equal(h.requests.length, 3);
+    assert.deepEqual(h.requests[2].fields, { _token: 'token', tab: 'pengajaran', academic_year: '2023/2024', semester: 'Ganjil' });
 });

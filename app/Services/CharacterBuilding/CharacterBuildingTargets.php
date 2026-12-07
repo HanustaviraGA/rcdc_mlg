@@ -23,11 +23,11 @@ class CharacterBuildingTargets
         'publikasi' => ['label' => 'Publikasi', 'period' => 'quarter', 'unit' => 'judul Scopus', 'score_max' => 6,
             'hint' => 'Per kuartal. Target berupa jumlah judul Scopus dosen CBDC.'],
         'pengajaran' => ['label' => 'Pengajaran', 'period' => 'semester', 'unit' => null, 'score_max' => 100,
-            'hint' => 'Per semester pada tahun akademik. Data realisasi pengajaran segera tersedia.'],
+            'hint' => 'Per semester pada tahun akademik. Target berupa rata-rata Average total TLE dosen CBDC (upload TLE pada tab Pengajaran).'],
         'comdev' => ['label' => 'Community Development', 'period' => 'quarter', 'unit' => 'kegiatan', 'score_max' => 6,
             'hint' => 'Per kuartal. Target berupa jumlah kegiatan comdev CBDC (sheet Rasio).'],
         'pengembangan_diri' => ['label' => 'Pengembangan Diri', 'period' => 'quarter', 'unit' => null, 'score_max' => 100,
-            'hint' => 'Per kuartal. Data realisasi pengembangan diri segera tersedia.'],
+            'hint' => 'Per kuartal. Target berupa rata-rata Score pengembangan diri dosen CBDC (upload pada tab Pengembangan Diri).'],
     ];
 
     public const SEMESTERS = [1 => 'Ganjil', 2 => 'Genap'];

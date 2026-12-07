@@ -22,4 +22,9 @@ Route::prefix('backoffice/characterbuilding')->group(function () {
     Route::post('read', [CharacterBuildingController::class, 'read'])->name('characterbuilding.read');
     Route::put('update', [CharacterBuildingController::class, 'update'])->name('characterbuilding.update');
     Route::delete('delete', [CharacterBuildingController::class, 'delete'])->name('characterbuilding.delete');
+    // Workbook uploads of the Pengajaran (TLE) and Pengembangan Diri tabs: preview and mapping, import, deletion.
+    Route::post('uploads/preview', [CharacterBuildingController::class, 'previewUpload'])->middleware('auth')->name('characterbuilding.uploads.preview');
+    Route::post('uploads', [CharacterBuildingController::class, 'storeUpload'])->middleware('auth')->name('characterbuilding.uploads.store');
+    Route::delete('uploads/{kind}/{id}', [CharacterBuildingController::class, 'destroyUpload'])->middleware('auth')
+        ->whereIn('kind', ['pengajaran', 'pengembangan_diri'])->whereNumber('id')->name('characterbuilding.uploads.destroy');
 });

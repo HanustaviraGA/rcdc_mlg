@@ -12,23 +12,34 @@
     $number = fn ($value) => $value === null ? '—' : \App\Services\CharacterBuilding\CharacterBuildingTargets::number((float) $value);
     $month = fn ($batch) => \Carbon\Carbon::create($batch->year, $batch->month, 1)->locale('id')->translatedFormat('F Y');
     $publication = $cbdc['publication'];
+    $teaching = $cbdc['teaching'];
     $comdev = $cbdc['comdev'];
+    $selfDevelopment = $cbdc['selfDevelopment'];
     $areas = [
         'publikasi' => ['label' => 'Publikasi', 'icon' => 'bi-journal-text', 'unit' => 'judul Scopus', 'summary' => $publication['summary'],
             'source' => $publication['batch'] ? 'Upload Publikasi FM '.$month($publication['batch']).'.' : 'Belum ada upload Publikasi FM pada '.$cbdc['label'].'.'],
-        'pengajaran' => ['label' => 'Pengajaran', 'icon' => 'bi-easel2', 'soon' => 'Data realisasi pengajaran sedang disiapkan.'],
+        'pengajaran' => ['label' => 'Pengajaran', 'icon' => 'bi-easel2', 'unit' => 'rata-rata Average total TLE', 'summary' => $teaching['summary'],
+            'source' => $teaching['batch'] ? 'Upload TLE semester '.$teaching['label'].'.' : 'Belum ada upload Pengajaran untuk semester '.$teaching['label'].'.'],
         'comdev' => ['label' => 'Community Development', 'icon' => 'bi-people', 'unit' => 'kegiatan', 'summary' => $comdev['summary'],
             'source' => $comdev['batch'] ? 'Import Data PKM semester '.$comdev['semester'].'.' : 'Belum ada upload Community Development untuk semester '.$comdev['semester'].'.'],
-        'pengembangan_diri' => ['label' => 'Pengembangan Diri', 'icon' => 'bi-person-up', 'soon' => 'Data realisasi pengembangan diri sedang disiapkan.'],
+        'pengembangan_diri' => ['label' => 'Pengembangan Diri', 'icon' => 'bi-person-up', 'unit' => 'rata-rata Score', 'summary' => $selfDevelopment['summary'],
+            'source' => $selfDevelopment['batch'] ? 'Upload Pengembangan Diri '.$selfDevelopment['label'].'.' : 'Belum ada upload Pengembangan Diri pada '.$cbdc['label'].'.'],
     ];
+    $trends = [
+        'publikasi' => 'Publikasi · judul Scopus', 'pengajaran' => 'Pengajaran · rata-rata Average total TLE',
+        'comdev' => 'Community Development · kegiatan', 'pengembangan_diri' => 'Pengembangan Diri · rata-rata Score',
+    ];
+    // The source of a quarter in the trend tables: the FM upload month, the semester, or the uploaded file.
+    $trendSource = fn (string $key, array $data) => ! $data['batch'] ? '—' : match ($key) {
+        'publikasi' => $month($data['batch']),
+        'pengajaran' => $data['label'],
+        'comdev' => $data['semester'],
+        default => \Illuminate\Support\Str::limit($data['batch']->filename, 28),
+    };
     // Lecturer details (section 03). They are set here because Blade would pair a later PHP block
     // with the first inline php directive below and break the view.
     $publicationLecturers = $publication['lecturers'];
     $comdevProgram = $comdev['program'];
-    $soonCards = [
-        'pengajaran' => ['Pengajaran', 'bi-easel2', 'Rincian pengajaran dosen CBDC sedang disiapkan.'],
-        'pengembangan_diri' => ['Pengembangan Diri', 'bi-person-up', 'Rincian pengembangan diri dosen CBDC sedang disiapkan.'],
-    ];
 @endphp
 @section('content')
 <section class="portal-hero">
@@ -39,13 +50,14 @@
                 <span class="portal-eyebrow">CHARACTER BUILDING DEVELOPMENT CENTER</span>
                 <h1>Dashboard <span>CBDC.</span></h1>
                 <p class="portal-intro">Pantau capaian Character Building Development Center BINUS Malang: realisasi, target, dan skor setiap kuartal.</p>
-                <p class="portal-caption">Publikasi dari upload Publikasi FM · Community Development dari Import Data PKM</p>
+                <p class="portal-caption">Publikasi dari upload Publikasi FM · Community Development dari Import Data PKM · Pengajaran (TLE) dan Pengembangan Diri dari upload Character Building</p>
                 @auth<a class="portal-link" href="{{ url('/dashboard/characterbuilding') }}">Kelola target CBDC <i class="bi bi-arrow-right" aria-hidden="true"></i></a>@endauth
             </div>
             <div class="stamps" aria-label="Ringkasan dashboard">
                 <div class="stamp"><b>{{ $cbdc['label'] }}</b><span>Periode</span></div>
-                <div class="stamp"><b data-cbdc-stamp="publikasi">{{ $number($publication['summary']['earned']) }}</b><span>Skor Publikasi</span></div>
-                <div class="stamp"><b data-cbdc-stamp="comdev">{{ $number($comdev['summary']['earned']) }}</b><span>Skor Community Development</span></div>
+                @foreach($areas as $key => $area)
+                    <div class="stamp"><b data-cbdc-stamp="{{ $key }}">{{ $number($area['summary']['earned']) }}</b><span>Skor {{ $area['label'] }}</span></div>
+                @endforeach
             </div>
         </div>
     </div>
@@ -71,40 +83,35 @@
         </div>
         <div class="cbdc-area-grid">
             @foreach($areas as $key => $area)
-                <article @class(['cbdc-area-card', 'is-soon' => isset($area['soon'])]) data-cbdc-area="{{ $key }}">
+                <article class="cbdc-area-card" data-cbdc-area="{{ $key }}">
                     {{-- Not a <header>: the publication pages give every header the navy page-header background. --}}
                     <div class="cbdc-area-head"><span class="cbdc-area-icon"><i class="bi {{ $area['icon'] }}" aria-hidden="true"></i></span><h3>{{ $area['label'] }}</h3></div>
-                    @isset($area['soon'])
-                        <span class="cbdc-badge">Coming Soon</span>
-                        <p class="cbdc-note">{{ $area['soon'] }}</p>
+                    @php(['realization' => $realization, 'target' => $target, 'reached' => $reached, 'next' => $next] = $area['summary'])
+                    <dl class="cbdc-metrics">
+                        <div><dt>Realisasi</dt><dd data-cbdc-stat="realization">{{ $number($realization) }}</dd></div>
+                        <div><dt>Target</dt><dd data-cbdc-stat="target">{{ $number($target?->target) }}</dd></div>
+                        <div><dt>Skor</dt><dd data-cbdc-stat="score">{{ $number($area['summary']['earned']) }}</dd></div>
+                    </dl>
+                    <p class="cbdc-unit">Satuan: {{ $area['unit'] }}{{ $target ? ' · skor target '.$number($target->score) : '' }}</p>
+                    @if($realization === null)
+                        <span class="cbdc-badge">Belum ada data</span>
+                    @elseif(! $target)
+                        <span class="cbdc-badge">Target belum ditetapkan</span>
+                    @elseif($realization >= $target->target)
+                        <span class="cbdc-badge is-good">Target tercapai</span>
                     @else
-                        @php(['realization' => $realization, 'target' => $target, 'reached' => $reached, 'next' => $next] = $area['summary'])
-                        <dl class="cbdc-metrics">
-                            <div><dt>Realisasi</dt><dd data-cbdc-stat="realization">{{ $number($realization) }}</dd></div>
-                            <div><dt>Target</dt><dd data-cbdc-stat="target">{{ $number($target?->target) }}</dd></div>
-                            <div><dt>Skor</dt><dd data-cbdc-stat="score">{{ $number($area['summary']['earned']) }}</dd></div>
-                        </dl>
-                        <p class="cbdc-unit">Satuan: {{ $area['unit'] }}{{ $target ? ' · skor target '.$number($target->score) : '' }}</p>
-                        @if($realization === null)
-                            <span class="cbdc-badge">Belum ada data</span>
-                        @elseif(! $target)
-                            <span class="cbdc-badge">Target belum ditetapkan</span>
-                        @elseif($realization >= $target->target)
-                            <span class="cbdc-badge is-good">Target tercapai</span>
-                        @else
-                            <span class="cbdc-badge is-low">Belum tercapai</span>
-                        @endif
-                        @if($realization !== null && $area['summary']['ladder']->isNotEmpty())
-                            <p class="cbdc-note" data-cbdc-next>
-                                @if($next)
-                                    Kurang {{ $number($area['summary']['gap']) }} untuk skor {{ $number($next->score) }} (target {{ $number($next->target) }}).
-                                @else
-                                    Skor maksimal.
-                                @endif
-                            </p>
-                        @endif
-                        <p class="cbdc-source">{{ $area['source'] }}</p>
-                    @endisset
+                        <span class="cbdc-badge is-low">Belum tercapai</span>
+                    @endif
+                    @if($realization !== null && $area['summary']['ladder']->isNotEmpty())
+                        <p class="cbdc-note" data-cbdc-next>
+                            @if($next)
+                                Kurang {{ $number($area['summary']['gap']) }} untuk skor {{ $number($next->score) }} (target {{ $number($next->target) }}).
+                            @else
+                                Skor maksimal.
+                            @endif
+                        </p>
+                    @endif
+                    <p class="cbdc-source">{{ $area['source'] }}</p>
                 </article>
             @endforeach
         </div>
@@ -117,7 +124,7 @@
             <span class="pd-period-label">Pilih kuartal untuk melihat rinciannya</span>
         </div>
         <div class="cbdc-trend-grid">
-            @foreach(['publikasi' => 'Publikasi · judul Scopus', 'comdev' => 'Community Development · kegiatan'] as $key => $title)
+            @foreach($trends as $key => $title)
                 <article class="cbdc-trend-card" data-cbdc-trend="{{ $key }}">
                     <h3>{{ $title }}</h3>
                     <div class="pd-table-scroll cbdc-table-scroll">
@@ -129,7 +136,7 @@
                                     @php($ratio = $summary['realization'] !== null && $summary['target']?->target ? min(100, round($summary['realization'] / $summary['target']->target * 100)) : null)
                                     <tr @class(['is-selected' => $term === $cbdc['quarter']])>
                                         <td><a href="{{ route('cbdc-dashboard', ['year' => $cbdc['year'], 'quarter' => $term]) }}" @if($term === $cbdc['quarter']) aria-current="true" @endif>Q{{ $term }}</a></td>
-                                        <td class="cbdc-muted">{{ $key === 'publikasi' ? ($data['batch'] ? $month($data['batch']) : '—') : ($data['batch'] ? $data['semester'] : '—') }}</td>
+                                        <td class="cbdc-muted">{{ $trendSource($key, $data) }}</td>
                                         <td>
                                             <strong>{{ $number($summary['realization']) }}</strong>
                                             @if($ratio !== null)<span class="cbdc-bar" role="img" aria-label="{{ $ratio }}% dari target"><span style="width: {{ $ratio }}%"></span></span>@endif
@@ -144,7 +151,7 @@
                 </article>
             @endforeach
         </div>
-        <p class="pd-context">Data Community Development diunggah per semester, sehingga setiap kuartal memakai semester yang mencakup sebagian besar bulannya (Ganjil September–Februari, Genap Maret–Agustus).</p>
+        <p class="pd-context">Data Pengajaran dan Community Development diunggah per semester, sehingga setiap kuartal memakai semester yang mencakup sebagian besar bulannya (Ganjil September–Februari, Genap Maret–Agustus); target Pengajaran ditetapkan per semester.</p>
     </section>
 
     <section class="pd-section" aria-labelledby="cbdcLecturerHeading">
@@ -153,11 +160,31 @@
         </div>
         <div class="cbdc-area-grid">
             @foreach(['publikasi', 'pengajaran', 'comdev', 'pengembangan_diri'] as $key)
-                @if(isset($soonCards[$key]))
-                    @php([$title, $icon, $text] = $soonCards[$key])
-                    <article class="pd-department cbdc-detail-card is-soon" data-cbdc-detail="{{ $key }}">
-                        <div class="pd-department-head"><div class="pd-program-name"><h3>{{ $title }}</h3><p>Dosen CBDC</p></div><span class="cd-program-icon"><i class="bi {{ $icon }}" aria-hidden="true"></i></span></div>
-                        <div class="cbdc-soon"><span class="cbdc-soon-icon"><i class="bi bi-hourglass-split" aria-hidden="true"></i></span><strong>Coming Soon</strong><p>{{ $text }}</p></div>
+                @if($key === 'pengajaran')
+                    <article class="pd-department cbdc-detail-card" data-cbdc-detail="pengajaran">
+                        <div class="pd-department-head"><div class="pd-program-name"><h3>Pengajaran</h3><p>TLE dosen CBDC</p></div><span class="cd-program-icon"><i class="bi bi-easel2" aria-hidden="true"></i></span></div>
+                        <dl class="cd-program-stats">
+                            <div><dt>Dosen</dt><dd>{{ $teaching['batch'] ? $teaching['lecturers']->count() : '—' }}</dd></div>
+                            <div><dt>Avg total TLE</dt><dd>{{ $number($teaching['summary']['realization']) }}</dd></div>
+                            <div><dt>Score TLE</dt><dd>{{ $number($teaching['batch'] ? $teaching['stats']['score'] : null) }}</dd></div>
+                        </dl>
+                        <div class="pd-department-footer">
+                            <span>{{ $teaching['batch'] ? 'Semester '.$teaching['label'] : 'Belum ada upload' }}</span>
+                            <button type="button" class="pd-button pd-detail-button" data-cbdc-open="pengajaran" aria-haspopup="dialog" aria-controls="cbdcTeachingDetail" @disabled(! $teaching['batch'])>List dosen <i class="bi bi-arrow-up-right" aria-hidden="true"></i></button>
+                        </div>
+                    </article>
+                @elseif($key === 'pengembangan_diri')
+                    <article class="pd-department cbdc-detail-card" data-cbdc-detail="pengembangan_diri">
+                        <div class="pd-department-head"><div class="pd-program-name"><h3>Pengembangan Diri</h3><p>Pelatihan dosen CBDC</p></div><span class="cd-program-icon"><i class="bi bi-person-up" aria-hidden="true"></i></span></div>
+                        <dl class="cd-program-stats">
+                            <div><dt>Dosen</dt><dd>{{ $selfDevelopment['batch'] ? $selfDevelopment['lecturers']->count() : '—' }}</dd></div>
+                            <div><dt>Rata-rata Score</dt><dd>{{ $number($selfDevelopment['summary']['realization']) }}</dd></div>
+                            <div><dt>Training</dt><dd>{{ $number($selfDevelopment['batch'] ? $selfDevelopment['stats']['training'] : null) }}</dd></div>
+                        </dl>
+                        <div class="pd-department-footer">
+                            <span>{{ $selfDevelopment['batch'] ? 'Upload '.$selfDevelopment['label'] : 'Belum ada upload' }}</span>
+                            <button type="button" class="pd-button pd-detail-button" data-cbdc-open="pengembangan_diri" aria-haspopup="dialog" aria-controls="cbdcSelfDevelopmentDetail" @disabled(! $selfDevelopment['batch'])>List dosen <i class="bi bi-arrow-up-right" aria-hidden="true"></i></button>
+                        </div>
                     </article>
                 @elseif($key === 'publikasi')
                     <article class="pd-department cbdc-detail-card" data-cbdc-detail="publikasi">
@@ -188,7 +215,7 @@
                 @endif
             @endforeach
         </div>
-        <p class="pd-context">Dosen CBDC Publikasi adalah dosen dengan Jurusan Binaan CBDC pada sheet KPI (atau Gugus Binaan Character Building pada Data Center); dosen CBDC Community Development adalah dosen dengan Gugus Binaan Character Building. Rincian publikasi mengikuti Dashboard Riset, dan list dosen Community Development mengikuti Dashboard Community Development.</p>
+        <p class="pd-context">Dosen CBDC Publikasi adalah dosen dengan Jurusan Binaan CBDC pada sheet KPI (atau Gugus Binaan Character Building pada Data Center); dosen CBDC Community Development adalah dosen dengan Gugus Binaan Character Building. Dosen CBDC Pengajaran dan Pengembangan Diri adalah dosen dengan Gugus dosen, Faculty/School, atau Jurusan Program Character Building/CBDC pada file upload (atau Gugus Binaan Character Building bila kolom itu kosong). Rincian publikasi mengikuti Dashboard Riset, dan list dosen Community Development mengikuti Dashboard Community Development.</p>
     </section>
 </div>
 
@@ -236,6 +263,20 @@
         <p class="pd-table-meta" id="cbdcComdevMeta" role="status" aria-live="polite"></p>
     </div>
 </dialog>
+@foreach([
+    'Teaching' => ['PENGAJARAN · SEMESTER '.mb_strtoupper($teaching['label']), 'Score TLE dan Average total TLE dosen CBDC pada upload TLE semester '.$teaching['label'].'. Urutan dimulai dari Average total TLE terendah.', 'Pengajaran'],
+    'SelfDevelopment' => ['PENGEMBANGAN DIRI · '.$selfDevelopment['label'], 'Pelatihan dan Score pengembangan diri dosen CBDC pada upload '.$selfDevelopment['label'].'. Urutan dimulai dari Score terendah; NA berarti tidak ada pelatihan wajib.', 'Pengembangan Diri'],
+] as $dialog => [$eyebrow, $caption, $title])
+    <dialog class="pd-dialog cd-dialog" id="cbdc{{ $dialog }}Detail" aria-labelledby="cbdc{{ $dialog }}Title" aria-describedby="cbdc{{ $dialog }}Caption">
+        <div class="pd-dialog-heading"><div><span class="pd-eyebrow">{{ $eyebrow }}</span><h2 id="cbdc{{ $dialog }}Title">List dosen · {{ $title }}</h2></div><button class="pd-icon-button" type="button" id="cbdc{{ $dialog }}Close" aria-label="Tutup list dosen {{ $title }}"><i class="bi bi-x-lg" aria-hidden="true"></i></button></div>
+        <div class="pd-dialog-body">
+            <div class="pd-table-tools"><label class="pd-search"><i class="bi bi-search" aria-hidden="true"></i><input type="search" id="cbdc{{ $dialog }}Search" placeholder="Cari pada rincian…" aria-label="Cari pada list dosen {{ $title }}"></label></div>
+            <p class="pd-table-caption" id="cbdc{{ $dialog }}Caption">{{ $caption }}</p>
+            <div class="pd-table-scroll" tabindex="0" role="region" aria-label="Tabel list dosen {{ $title }}"><table class="pd-table cd-detail-table" id="cbdc{{ $dialog }}Table"></table></div>
+            <p class="pd-table-meta" id="cbdc{{ $dialog }}Meta" role="status" aria-live="polite"></p>
+        </div>
+    </dialog>
+@endforeach
 <noscript><p class="container">Aktifkan JavaScript untuk membuka rincian dosen.</p></noscript>
 @endsection
 @push('scripts')

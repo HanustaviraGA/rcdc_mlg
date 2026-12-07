@@ -1,5 +1,6 @@
 // Lecturer details of the Dashboard CBDC. Publikasi follows the Dashboard Riset (lecturers, then the
-// publications of one lecturer) and Community Development the lecturer list of the Dashboard ComDev.
+// publications of one lecturer) and Community Development the lecturer list of the Dashboard ComDev;
+// Pengajaran and Pengembangan Diri list the lecturers of their uploads.
 // `shared` is public/js/publication-performance.js, which holds the publication table and its filters.
 const numberFormat = new Intl.NumberFormat('id-ID', { maximumFractionDigits: 2 });
 const hasNumber = value => value !== null && value !== undefined && value !== '' && Number.isFinite(Number(value));
@@ -12,6 +13,25 @@ export const facultyColumns = [
 ];
 
 export const statusLabel = row => row.status || (row.activities === null || row.activities === undefined ? 'Belum tersedia' : row.activities > 0 ? 'Sudah PkM' : 'Belum PkM');
+
+// Columns of the Pengajaran and Pengembangan Diri lists: key, label, numeric. The name cell also shows the code.
+export const teachingColumns = [
+    ['name', 'Nama dosen'], ['type', 'Tipe dosen'], ['faculty', 'Tipe faculty'], ['score', 'Score TLE', true],
+    ['average', 'Average total TLE', true], ['cm', 'CM', true], ['students', 'Mahasiswa', true], ['respondents', 'Responden', true],
+];
+export const selfDevelopmentColumns = [
+    ['name', 'Nama dosen'], ['type', 'Tipe dosen'], ['status', 'Status'], ['mandatory', 'Pelatihan wajib'], ['passRate', '% Lulus', true],
+    ['internal', 'Internal BINUS', true], ['external', 'EXT & Pribadi', true], ['total', 'Total training', true], ['score', 'Score', true],
+    ['develop', 'Develop?'],
+];
+
+/** The lowest value of the realization column first (empty last), then by name, narrowed by the search. */
+export function lecturerRows(lecturers, columns, metric, query = '') {
+    const search = query.trim().toLocaleLowerCase('id-ID');
+    return [...lecturers]
+        .sort((a, b) => (a[metric] ?? Infinity) - (b[metric] ?? Infinity) || a.name.localeCompare(b.name, 'id-ID'))
+        .filter(row => [row.code, ...columns.map(([key]) => row[key])].join(' ').toLocaleLowerCase('id-ID').includes(search));
+}
 
 /** As on the Dashboard ComDev: the lowest scores first, then by name, narrowed by the search. */
 export function comdevRows(lecturers, query = '') {
@@ -31,7 +51,8 @@ export function initializeCbdc(source, shared, doc = document) {
         doc.body.classList.add('pd-modal-open');
         focus.focus();
     }
-    for (const [id, close] of [['cbdcPublicationDetail', 'cbdcPublicationClose'], ['cbdcComdevDetail', 'cbdcComdevClose']]) {
+    for (const [id, close] of [['cbdcPublicationDetail', 'cbdcPublicationClose'], ['cbdcComdevDetail', 'cbdcComdevClose'],
+        ['cbdcTeachingDetail', 'cbdcTeachingClose'], ['cbdcSelfDevelopmentDetail', 'cbdcSelfDevelopmentClose']]) {
         const dialog = $(id);
         $(close).addEventListener('click', () => dialog.close());
         dialog.addEventListener('close', () => {
@@ -141,10 +162,35 @@ export function initializeCbdc(source, shared, doc = document) {
     }
     $('cbdcComdevSearch').addEventListener('input', renderComdev);
 
+    // Pengajaran and Pengembangan Diri: the CBDC lecturers of the upload, the lowest realization value first.
+    const lists = {
+        pengajaran: { id: 'cbdcTeaching', lecturers: source.teaching.lecturers, columns: teachingColumns, metric: 'average' },
+        pengembangan_diri: { id: 'cbdcSelfDevelopment', lecturers: source.selfDevelopment.lecturers, columns: selfDevelopmentColumns, metric: 'score' },
+    };
+    function renderList({ id, lecturers, columns, metric }) {
+        const rows = lecturerRows(lecturers, columns, metric, $(`${id}Search`).value);
+        const cell = (row, key, numeric) => {
+            if (key === 'name') return `<td class="cd-name-cell">${escape(row.name)}<small class="cd-lecturer-code">${escape(row.code)}</small></td>`;
+            if (key === 'passRate') return `<td class="pd-numeric">${hasNumber(row.passRate) ? `${format(row.passRate)}%` : 'NA'}</td>`;
+            return numeric ? `<td class="pd-numeric">${format(row[key])}</td>` : `<td>${escape(row[key] || '—')}</td>`;
+        };
+        const head = columns.map(([, label, numeric]) => `<th scope="col"${numeric ? ' class="pd-numeric"' : ''}>${escape(label)}</th>`).join('');
+        const body = rows.map(row => `<tr>${columns.map(([key, , numeric]) => cell(row, key, numeric)).join('')}</tr>`).join('');
+        $(`${id}Table`).innerHTML = `<thead><tr>${head}</tr></thead>`
+            + `<tbody>${body || `<tr><td colspan="${columns.length}" class="cd-no-results">Tidak ada data yang sesuai dengan pencarian.</td></tr>`}</tbody>`;
+        $(`${id}Meta`).textContent = `${rows.length} dari ${lecturers.length} dosen ditampilkan`;
+    }
+    Object.values(lists).forEach(list => $(`${list.id}Search`).addEventListener('input', () => renderList(list)));
+
     doc.querySelectorAll('[data-cbdc-open]').forEach(button => button.addEventListener('click', () => {
+        const list = lists[button.dataset.cbdcOpen];
         if (button.dataset.cbdcOpen === 'publikasi') {
             setMode('faculty');
             open($('cbdcPublicationDetail'), $('cbdcPublicationSearch'));
+        } else if (list) {
+            $(`${list.id}Search`).value = '';
+            renderList(list);
+            open($(`${list.id}Detail`), $(`${list.id}Search`));
         } else {
             $('cbdcComdevSearch').value = '';
             renderComdev();

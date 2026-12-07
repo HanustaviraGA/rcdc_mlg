@@ -63,13 +63,17 @@ class CharacterBuildingTest extends TestCase
         parent::tearDown();
     }
 
-    public function test_page_has_five_tabs_with_target_forms_and_coming_soon_tabs(): void
+    public function test_page_has_five_tabs_with_target_forms_and_upload_tabs(): void
     {
         $page = base64_decode($this->getJson(route('characterbuilding.index'))->assertOk()->json('page'));
         preg_match_all('/data-bs-target="#cbTab-([a-z]+)"[^>]*>([^<]+)</', $page, $tabs);
         $this->assertSame(['target', 'publikasi', 'pengajaran', 'comdev', 'pengembangan'], $tabs[1]);
         $this->assertSame(['1. Target Skor', '2. Publikasi', '3. Pengajaran', '4. Community Development', '5. Pengembangan Diri'], $tabs[2]);
-        $this->assertSame(2, substr_count($page, 'Coming Soon'));
+        // Pengajaran and Pengembangan Diri have an upload form instead of Coming Soon, even before their migration ran.
+        $this->assertStringNotContainsString('Coming Soon', $page);
+        $this->assertStringContainsString('data-cb-upload="pengajaran"', $page);
+        $this->assertStringContainsString('data-cb-upload="pengembangan_diri"', $page);
+        $this->assertStringContainsString('Belum ada upload Pengajaran untuk semester 2026/2027 Ganjil.', $page);
         foreach (['publikasi' => 'quarter', 'pengajaran' => 'semester', 'comdev' => 'quarter', 'pengembangan_diri' => 'quarter'] as $category => $period) {
             $this->assertStringContainsString("data-cb-target-form=\"{$category}\"", $page);
             $this->assertStringContainsString("id=\"cb-{$category}-target\"", $page);
@@ -284,7 +288,7 @@ class CharacterBuildingTest extends TestCase
         // The lecturer details follow the cards above: Publikasi, Pengajaran, Community Development, Pengembangan Diri.
         $this->assertSame(['publikasi', 'pengajaran', 'comdev', 'pengembangan_diri'],
             preg_match_all('/data-cbdc-detail="([a-z_]+)"/', $page, $cards) ? $cards[1] : []);
-        $this->assertSame(4, substr_count($page, 'Coming Soon'), 'two score cards and two detail cards');
+        $this->assertStringNotContainsString('Coming Soon', $page);
         $this->assertSame(['1', '1', '1'], $this->detailStats($page, 'publikasi'));
         $this->assertMatchesRegularExpression('/data-cbdc-open="publikasi"[^>]*aria-controls="cbdcPublicationDetail"\s*>Detail dosen/', $page);
         $this->assertSame(['—', '—', '—'], $this->detailStats($page, 'comdev'));

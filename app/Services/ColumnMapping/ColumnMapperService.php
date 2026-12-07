@@ -111,6 +111,7 @@ class ColumnMapperService
             'fm_kpi', 'mhs_list', 'mhs_title', 'report_realization', 'report_scoring' => $this->getSupportingSheetConfig($importType),
             'pkm_ratio' => $this->getPkmRatioMappingConfig(),
             'pkm_involvement' => $this->getPkmInvolvementMappingConfig(),
+            'cb_teaching', 'cb_selfdev' => $this->getCharacterBuildingMappingConfig($importType),
             'pkm_partners' => [
                 'required' => ['name' => 'Nama Usaha', 'cluster' => 'Cluster', 'scale' => 'Skala', 'area' => 'Area'],
                 'optional' => ['joined_year' => 'Tahun Bergabung'],
@@ -421,6 +422,60 @@ class ColumnMapperService
                     array_map(fn ($score) => "Score {$score}", range(1, 6))
                 ),
                 'aliases' => ['unit' => ['unit', 'nama unit']],
+            ],
+        };
+    }
+
+    /**
+     * Character Building uploads: the TLE report per lecturer (Pengajaran) and the training
+     * report per lecturer (Pengembangan Diri). Fields are in the column order of those reports.
+     */
+    private function getCharacterBuildingMappingConfig(string $importType): array
+    {
+        return match ($importType) {
+            'cb_teaching' => [
+                'required' => ['kode_dosen' => 'Kode Dosen', 'nama_dosen' => 'Nama Dosen', 'score_tle' => 'Score TLE'],
+                'optional' => [
+                    'periode' => 'Periode', 'strm' => 'STRM', 'gugus_dosen' => 'Gugus dosen',
+                    'average_total_tle' => 'Average total TLE', 'cm' => 'CM',
+                    'jumlah_mahasiswa' => 'Jumlah mahasiswa', 'jumlah_responden' => 'Jumlah responden',
+                    'tipe_dosen_detail' => 'Tipe Dosen_Detail', 'tipe_dosen' => 'Tipe Dosen',
+                    'tipe_faculty' => 'Tipe Faculty', 'tipe_faculty_detail' => 'Tipe Faculty_Detail',
+                ],
+                'aliases' => [
+                    'kode_dosen' => ['kode_dosen', 'kode', 'lecturer code'],
+                    'nama_dosen' => ['nama', 'nama_dosen', 'lecturer name'],
+                    'score_tle' => ['skor tle', 'score_tle', 'tle score'],
+                    'average_total_tle' => ['average tle', 'rata-rata tle', 'rata-rata total tle'],
+                    'gugus_dosen' => ['gugus', 'gugus binaan', 'nama gugus binaan'],
+                    'jumlah_mahasiswa' => ['jumlah mhs', 'mahasiswa'],
+                    'jumlah_responden' => ['responden', 'jumlah respon'],
+                    'tipe_dosen_detail' => ['tipe dosen detail'],
+                    'tipe_faculty_detail' => ['tipe faculty detail'],
+                ],
+            ],
+            'cb_selfdev' => [
+                'required' => ['kode_dosen' => 'Kode Dosen', 'nama_dosen' => 'Nama Dosen', 'score' => 'Score'],
+                'optional' => [
+                    'nomor' => 'No', 'faculty_school' => 'Faculty/School', 'jurusan_program' => 'Jurusan Program',
+                    'tipe_dosen' => 'Tipe Dosen', 'homebase' => 'Homebase', 'status' => 'Status',
+                    'kehadiran_pelatihan_wajib' => 'Kehadiran Pelatihan Wajib', 'total_pelatihan_wajib' => 'Total Pelatihan Wajib',
+                    'persen_lulus_pelatihan_wajib' => '% Lulus Pelatihan Wajib', 'total_internal_binus' => 'Total Internal BINUS',
+                    'total_eksternal_pribadi' => 'Total EXT & Pribadi (Non BINUS)', 'total_training' => 'Total Training',
+                    'develop' => 'Develop?',
+                ],
+                'aliases' => [
+                    'kode_dosen' => ['kode_dosen', 'kode', 'lecturer code'],
+                    'nama_dosen' => ['nama', 'nama_dosen', 'lecturer name'],
+                    'score' => ['skor', 'score pengembangan diri', 'skor pengembangan diri'],
+                    'nomor' => ['no.', 'nomor'],
+                    'faculty_school' => ['faculty', 'school', 'faculty / school'],
+                    'jurusan_program' => ['jurusan', 'program', 'prodi'],
+                    'persen_lulus_pelatihan_wajib' => ['% lulus', 'persentase lulus pelatihan wajib'],
+                    'total_internal_binus' => ['internal binus', 'total internal'],
+                    'total_eksternal_pribadi' => ['total ext & pribadi', 'total eksternal & pribadi (non binus)', 'total ext', 'total eksternal'],
+                    'develop' => ['develop', 'develop ?'],
+                ],
             ],
         };
     }

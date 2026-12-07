@@ -72,8 +72,8 @@
 
     function replaceList(data) {
         root.querySelector(`[data-cb-target-list="${data.category}"]`).innerHTML = data.list_html;
-        // Publikasi and Community Development show the score ranges of their year.
-        if (data.category === 'publikasi' || data.category === 'comdev') loadPanel(data.category);
+        // Every area tab shows the score ranges of its year.
+        if (root.querySelector(`[data-cb-panel="${data.category}"]`)) loadPanel(data.category);
     }
 
     async function loadPanel(tab) {
@@ -84,7 +84,12 @@
         panelRequests[tab] = request;
         panel.setAttribute('aria-busy', 'true');
         try {
-            const data = await send(readUrl, { tab, year: filter.elements.year.value, quarter: filter.elements.quarter.value });
+            // A quarter (year and quarter), or for Pengajaran a semester (academic year and semester).
+            const fields = { tab };
+            ['year', 'quarter', 'academic_year', 'semester'].forEach(name => {
+                if (filter.elements[name]) fields[name] = filter.elements[name].value;
+            });
+            const data = await send(readUrl, fields);
             if (panelRequests[tab] !== request) return;
             panel.innerHTML = data.html;
             error.hidden = true;
@@ -149,6 +154,17 @@
             remove.disabled = false;
             setStatus(category, exception.message, false);
         }
+    });
+
+    // An upload or deletion on the Pengajaran or Pengembangan Diri tab: show the uploaded period, or reload the shown one.
+    root.addEventListener('cb:data-changed', event => {
+        const { tab, period } = event.detail || {};
+        const filter = root.querySelector(`[data-cb-filter="${tab}"]`);
+        if (!filter) return;
+        Object.entries(period || {}).forEach(([name, value]) => {
+            if (filter.elements[name]) setValue(filter.elements[name], String(value));
+        });
+        loadPanel(tab);
     });
 
     root.querySelectorAll('[data-cb-filter]').forEach(filter => {

@@ -1,5 +1,6 @@
 <div id="characterBuilding" data-create-url="{{ route('characterbuilding.create') }}" data-update-url="{{ route('characterbuilding.update') }}"
-    data-delete-url="{{ route('characterbuilding.delete') }}" data-read-url="{{ route('characterbuilding.read') }}" data-csrf="{{ csrf_token() }}">
+    data-delete-url="{{ route('characterbuilding.delete') }}" data-read-url="{{ route('characterbuilding.read') }}" data-csrf="{{ csrf_token() }}"
+    data-upload-preview-url="{{ route('characterbuilding.uploads.preview') }}" data-upload-url="{{ route('characterbuilding.uploads.store') }}">
     <div class="card card-bordered">
         <div class="card-header">
             <div class="card-title flex-column align-items-start py-4">
@@ -24,16 +25,19 @@
                     @include('characterbuilding::progress_tab', ['tab' => 'publikasi', 'view' => 'publication', 'data' => $publication])
                 </div>
                 <div class="tab-pane fade" id="cbTab-pengajaran" role="tabpanel" aria-labelledby="cbTab-pengajaran-button">
-                    @include('characterbuilding::coming_soon', ['title' => 'Pengajaran'])
+                    @include('characterbuilding::upload', ['kind' => 'pengajaran', 'imports' => $uploads['pengajaran']])
+                    @include('characterbuilding::progress_tab', ['tab' => 'pengajaran', 'view' => 'teaching', 'data' => $teaching, 'period' => 'semester'])
                 </div>
                 <div class="tab-pane fade" id="cbTab-comdev" role="tabpanel" aria-labelledby="cbTab-comdev-button">
                     @include('characterbuilding::progress_tab', ['tab' => 'comdev', 'view' => 'comdev', 'data' => $comdev])
                 </div>
                 <div class="tab-pane fade" id="cbTab-pengembangan" role="tabpanel" aria-labelledby="cbTab-pengembangan-button">
-                    @include('characterbuilding::coming_soon', ['title' => 'Pengembangan Diri'])
+                    @include('characterbuilding::upload', ['kind' => 'pengembangan_diri', 'imports' => $uploads['pengembangan_diri']])
+                    @include('characterbuilding::progress_tab', ['tab' => 'pengembangan_diri', 'view' => 'self_development', 'data' => $selfDevelopment])
                 </div>
             </div>
         </div>
     </div>
 </div>
 @include('characterbuilding::javascript')
+@include('characterbuilding::upload_javascript')

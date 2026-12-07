@@ -10,16 +10,18 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
 /**
- * Realization of the Character Building (CBDC) targets per quarter, for CBDC as a whole:
- * Scopus titles from the ImportRectorate FM uploads and comdev activities from the ImportPKM
- * uploads. The targets of the year form its score ranges, and the realization earns the score
+ * Realization of the Character Building (CBDC) targets per period, for CBDC as a whole:
+ * Scopus titles from the ImportRectorate FM uploads, comdev activities from the ImportPKM
+ * uploads, and from the uploads of the Character Building module the average Average total TLE
+ * (Pengajaran, per semester) and the average self-development Score (per quarter) of the CBDC
+ * lecturers. The targets of the year form its score ranges, and the realization earns the score
  * of the highest target it reaches.
  */
 class CharacterBuildingProgress
 {
     private const SUBMITTED = ['scopus fm', 'non scopus fm'];
 
-    public function __construct(private CharacterBuildingTargets $targets) {}
+    public function __construct(private CharacterBuildingTargets $targets, private CharacterBuildingUploads $uploads) {}
 
     /**
      * CBDC publications in the last FM upload of the quarter. FM files are cumulative within a
@@ -81,6 +83,34 @@ class CharacterBuildingProgress
         ];
     }
 
+    /**
+     * Pengajaran of a semester (first year of the academic year, 1 Ganjil or 2 Genap): the
+     * average Average total TLE of the CBDC lecturers in its TLE upload, against the targets of
+     * that academic year.
+     */
+    public function teaching(int $yearStart, int $semester): array
+    {
+        $data = $this->uploads->data('pengajaran', $yearStart, $semester);
+
+        return $data + ['summary' => $this->summary('pengajaran', $yearStart, $semester, $data['batch'] ? $data['stats']['average'] : null)];
+    }
+
+    /** Pengajaran for a quarter: the semester holding most of its months, as for Community Development. */
+    public function teachingQuarter(int $year, int $quarter): array
+    {
+        [$yearStart, $semester] = self::semesterFor($year, $quarter);
+
+        return $this->teaching($yearStart, (int) array_search($semester, CharacterBuildingTargets::SEMESTERS, true));
+    }
+
+    /** Pengembangan Diri of a quarter: the average Score of the CBDC lecturers in its upload. */
+    public function selfDevelopment(int $year, int $quarter): array
+    {
+        $data = $this->uploads->data('pengembangan_diri', $year, $quarter);
+
+        return $data + ['summary' => $this->summary('pengembangan_diri', $year, $quarter, $data['batch'] ? $data['stats']['score'] : null)];
+    }
+
     /** @return array{0: int, 1: string} first year of the academic year, and its semester */
     public static function semesterFor(int $year, int $quarter): array
     {
@@ -122,15 +152,17 @@ class CharacterBuildingProgress
         return $current;
     }
 
-    /** Years for the tab filters: those with uploads, plus the target years. */
+    /** Years for the quarter filters: those with uploads, plus the target years. */
     public function years(): array
     {
         $extra = Schema::hasTable('publication_imports') ? DB::table('publication_imports')->pluck('year')->all() : [];
-        if (Schema::hasTable('community_development_imports')) {
-            foreach (DB::table('community_development_imports')->pluck('year_start') as $start) {
-                array_push($extra, (int) $start, (int) $start + 1);
-            }
+        // A semester spans the two calendar years of its academic year.
+        $starts = [...$this->uploads->years('pengajaran'),
+            ...(Schema::hasTable('community_development_imports') ? DB::table('community_development_imports')->pluck('year_start')->filter()->all() : [])];
+        foreach ($starts as $start) {
+            array_push($extra, (int) $start, (int) $start + 1);
         }
+        array_push($extra, ...$this->uploads->years('pengembangan_diri'));
 
         return $this->targets->years(array_map('intval', $extra));
     }
